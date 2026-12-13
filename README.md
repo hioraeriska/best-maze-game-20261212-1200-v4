@@ -4,6 +4,8 @@
 ![rank](https://make.fun/badge/best-maze-game-20261212-1200/hioraeriska/best-maze-game-20261212-1200-v4/rank.svg)
 ![reward](https://make.fun/badge/best-maze-game-20261212-1200/hioraeriska/best-maze-game-20261212-1200-v4/reward.svg)
 
+Entry for the make.fun bounty [Make the best maze game](https://make.fun/bounty/best-maze-game-20261212-1200).
+
 A complete, playable maze chase that opens straight into the action: a glowing
 procedural labyrinth fills the screen, wardens are already hunting, and the
 clock is already ticking.
