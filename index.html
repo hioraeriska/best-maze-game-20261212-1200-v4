@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Relic Labyrinth — a playable maze chase</title>
+<meta name="description" content="Race through glowing procedural labyrinths: grab every relic gem, steal the brass key, dodge the wardens, and escape through the portal before time runs out.">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{--ink:#eaf6ff;--muted:#9db8d6;--teal:#22e6c8;--gold:#ffd34d;--pink:#ff4d8d;--panel:rgba(10,22,44,.82);--line:rgba(94,234,212,.28)}
+  html,body{height:100%}
+  body{
+    font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink);overflow:hidden;
+    background:
+      radial-gradient(900px 520px at 12% -10%,rgba(34,230,200,.28),transparent 60%),
+      radial-gradient(820px 520px at 96% 110%,rgba(255,77,141,.24),transparent 60%),
+      radial-gradient(640px 420px at 78% -12%,rgba(96,110,255,.30),transparent 62%),
+      linear-gradient(145deg,#050b1d 0%,#081631 52%,#0a0f2b 100%);
+  }
+  .wrap{height:100vh;max-width:1280px;margin:0 auto;padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  .brand{display:flex;align-items:center;gap:13px;min-width:0}
+  .sigil{width:46px;height:46px;flex:0 0 46px;border-radius:13px;display:grid;place-items:center;
+    background:linear-gradient(145deg,rgba(34,230,200,.22),rgba(255,77,141,.20));
+    border:1px solid var(--line);box-shadow:0 0 26px rgba(34,230,200,.25),inset 0 0 18px rgba(34,230,200,.14);
+    font-size:25px;color:var(--gold);text-shadow:0 0 14px rgba(255,211,77,.9)}
+  h1{font-size:29px;letter-spacing:.14em;line-height:1;white-space:nowrap;
+     background:linear-gradient(92deg,#ffffff 8%,#8ff7e4 48%,#ffd34d 88%);
+     -webkit-background-clip:text;background-clip:text;color:transparent}
+  .tag{margin-top:5px;color:var(--muted);font-size:13.5px;letter-spacing:.02em;white-space:nowrap}
+  .tag b{color:#c9fbf0;font-weight:650}
+  .pill{display:flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid var(--line);border-radius:999px;
+    background:rgba(7,18,38,.66);color:#c9fbf0;font-size:12.5px;letter-spacing:.09em;text-transform:uppercase;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 12px var(--teal);animation:pulse 1.4s infinite}
+  @keyframes pulse{50%{transform:scale(1.45);opacity:.55}}
+  main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 318px;gap:16px}
+  .stage{position:relative;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:#061126;
+    box-shadow:0 24px 70px rgba(0,0,0,.48),0 0 0 1px rgba(255,255,255,.03) inset,0 0 46px rgba(34,230,200,.10)}
+  canvas{display:block;width:100%;height:100%}
+  .toast{position:absolute;left:50%;top:18px;transform:translateX(-50%);padding:9px 16px;border-radius:999px;
+    background:rgba(4,12,28,.78);border:1px solid rgba(255,211,77,.45);color:#ffe9a8;font-weight:750;letter-spacing:.12em;
+    font-size:13px;text-transform:uppercase;pointer-events:none;opacity:0;transition:opacity .25s;white-space:nowrap}
+  .toast.show{opacity:1}
+  .minimap{position:absolute;left:14px;bottom:14px;width:154px;padding:8px;border-radius:14px;
+    background:rgba(4,12,28,.82);border:1px solid rgba(94,234,212,.45);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .minimap small{display:flex;justify-content:space-between;color:#8ff7e4;font-size:10px;font-weight:800;letter-spacing:.14em;margin-bottom:6px}
+  .minimap canvas{width:138px;height:138px;border-radius:8px;background:#081631}
+  aside{display:flex;flex-direction:column;gap:8px;min-height:0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:10px 14px;
+    box-shadow:0 16px 42px rgba(0,0,0,.30);backdrop-filter:blur(8px)}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+  .stat small{display:block;color:var(--muted);font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;margin-bottom:2px}
+  .stat strong{font-size:22px;line-height:1;font-variant-numeric:tabular-nums}
+  .stat .accent{color:var(--teal)} .stat .gold{color:var(--gold)} .stat .pink{color:var(--pink)}
+  .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.10);overflow:hidden;margin-top:11px}
+  .bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,var(--pink),var(--gold),var(--teal));transition:width .2s linear}
+  .objective{font-size:13px;line-height:1.42;color:#d7e9fb}
+  .objective b{color:#fff}
+  .legend{display:grid;gap:4px;font-size:12.5px;color:#c7dcf2}
+  .legend span{display:flex;align-items:center;gap:9px}
+  .sw{width:17px;height:17px;flex:0 0 17px;display:grid;place-items:center;font-size:14px}
+  .controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button{appearance:none;border:1px solid rgba(94,234,212,.42);background:linear-gradient(180deg,rgba(34,230,200,.20),rgba(34,230,200,.07));
+    color:#eafffb;border-radius:12px;padding:8px 8px;font:700 13px/1 inherit;letter-spacing:.04em;cursor:pointer;transition:.15s}
+  button:hover{transform:translateY(-1px);border-color:rgba(94,234,212,.85);box-shadow:0 8px 22px rgba(34,230,200,.18)}
+  button:active{transform:translateY(0)}
+  button.primary{background:linear-gradient(92deg,#0fbfa5,#22e6c8 55%,#ffd34d);color:#04231f;border-color:transparent}
+  button.on{outline:2px solid rgba(255,211,77,.75);outline-offset:1px}
+  .keys{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--muted);font-size:12px;line-height:1.7}
+  kbd{font:700 11px/1 ui-monospace,monospace;color:#eaf6ff;background:rgba(255,255,255,.09);
+      border:1px solid rgba(255,255,255,.22);border-bottom-width:2px;border-radius:6px;padding:4px 6px}
+  .pad{display:none;grid-template-columns:repeat(3,52px);justify-content:center;gap:6px}
+  .pad button{height:44px;font-size:17px;padding:0}
+  .pad .blank{visibility:hidden}
+  footer{display:flex;justify-content:space-between;gap:14px;color:#7f9cbd;font-size:12px;letter-spacing:.03em}
+  footer b{color:#b9d6f2}
+  @media (max-height:760px){
+    .wrap{padding:12px 20px;gap:9px}.keys{display:none}
+    .sigil{width:40px;height:40px;flex-basis:40px}h1{font-size:26px}
+    .stats{gap:7px 14px}.bar{margin-top:8px}
+  }
+  @media (max-width:900px){
+    body{overflow:auto}.wrap{height:auto;min-height:100vh}main{grid-template-columns:1fr}
+    .stage{aspect-ratio:1}.pad{display:grid}h1{font-size:21px}.tag{white-space:normal}.pill{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="sigil" aria-hidden="true">◆</div>
+      <div>
+        <h1>NEON RELIC LABYRINTH</h1>
+        <p class="tag">Grab the <b>relic gems</b>, steal the <b>brass key</b>, outrun the <b>wardens</b>, escape the portal.</p>
+      </div>
+    </div>
+    <div class="pill"><span class="dot"></span> Live maze · Level <span id="pillLevel">1</span></div>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Playable neon maze game">
+      <canvas id="game" width="880" height="880"></canvas>
+      <div class="toast" id="toast">Find the key!</div>
+      <div class="minimap" aria-label="Explored minimap"><small><span>EXPLORED MAP</span><span id="mapPct">0%</span></small><canvas id="minimap" width="276" height="276"></canvas></div>
+    </section>
+
+    <aside>
+      <section class="card">
+        <div class="stats">
+          <div class="stat"><small>Score</small><strong class="gold" id="score">0</strong></div>
+          <div class="stat"><small>Time left</small><strong class="accent" id="time">1:35</strong></div>
+          <div class="stat"><small>Relic gems</small><strong id="gems">0 / 8</strong></div>
+          <div class="stat"><small>Lives</small><strong class="pink" id="lives">♥♥♥</strong></div>
+          <div class="stat"><small>Brass key</small><strong id="keyState">—</strong></div>
+          <div class="stat"><small>Combo</small><strong class="accent" id="combo">×1</strong></div>
+          <div class="stat"><small>Steps</small><strong id="steps">0</strong></div>
+          <div class="stat"><small>Explored</small><strong class="accent" id="explored">0%</strong></div>
+        </div>
+        <div class="bar" aria-hidden="true"><i id="timeBar"></i></div>
+      </section>
+
+      <section class="card objective">
+        <b>How to win:</b> follow the lit gold route from key to portal. <b>Click any corridor</b>
+        to auto-run there, or steer with keys. Red rings show each hunter's hunt radius.
+      </section>
+
+      <section class="card legend" aria-label="Legend">
+        <span><i class="sw" style="color:#fff;text-shadow:0 0 10px #22e6c8">●</i> You — the relic runner</span>
+        <span><i class="sw" style="color:#ffd34d">◆</i> Relic gem · +100, builds combo</span>
+        <span><i class="sw" style="color:#ffb02e">⚿</i> Brass key · unlocks the portal</span>
+        <span><i class="sw" style="color:#ff4d6d">◎</i> Warden · dashed ring = hunt radius</span>
+        <span><i class="sw" style="color:#39c6ff">◎</i> Frost orb · freezes wardens 4s</span>
+        <span><i class="sw" style="color:#ff4d8d">◉</i> Escape portal · finish the level</span>
+      </section>
+
+      <section class="card">
+        <div class="controls">
+          <button class="primary" id="pauseBtn" type="button">Pause</button>
+          <button id="restartBtn" type="button">Restart level</button>
+          <button id="soundBtn" type="button">Sound: on</button>
+          <button id="newBtn" type="button">New labyrinth</button>
+        </div>
+        <div style="height:10px"></div>
+        <div class="controls" role="group" aria-label="Difficulty">
+          <button type="button" data-diff="0">Explorer</button>
+          <button type="button" data-diff="1" class="on">Runner</button>
+          <button type="button" data-diff="2">Nightmare</button>
+          <button type="button" id="dashBtn">Dash: Shift</button>
+        </div>
+      </section>
+
+      <section class="card keys">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</span>
+        <span><kbd>Shift</kbd> dash</span><span><kbd>P</kbd> pause</span><span><kbd>R</kbd> restart</span>
+        <span>Touch pad below on small screens.</span>
+      </section>
+
+      <nav class="pad" aria-label="Touch controls">
+        <span class="blank"></span><button type="button" data-dir="up">↑</button><span class="blank"></span>
+        <button type="button" data-dir="left">←</button><button type="button" data-dir="down">↓</button><button type="button" data-dir="right">→</button>
+      </nav>
+    </aside>
+  </main>
+
+  <footer>
+    <span><b>Every level is a fresh procedural labyrinth</b> — bigger, faster and more crowded as you climb.</span>
+    <span id="seedLabel">Seed · —</span>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* Neon Relic Labyrinth — a complete, self-contained maze chase.
+   Systems: seeded procedural mazes, BFS-hunting wardens, collectibles,
+   key-and-portal objective, frost orbs, combo scoring, dash, lives,
+   countdown timer, level progression, particles, sound, touch controls. */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const $ = id => document.getElementById(id);
+const ui = { score:$("score"), time:$("time"), gems:$("gems"), lives:$("lives"),
+  key:$("keyState"), combo:$("combo"), bar:$("timeBar"), toast:$("toast"),
+  pill:$("pillLevel"), seed:$("seedLabel"), pause:$("pauseBtn"),
+  steps:$("steps"), explored:$("explored"), mapPct:$("mapPct") };
+const mini = $("minimap"), miniCtx = mini.getContext("2d");
+
+const DIFFS = [
+  { name:"Explorer",  enemySpeed:.62, enemyBonus:0, timeBonus:25 },
+  { name:"Runner",    enemySpeed:.80, enemyBonus:1, timeBonus:0 },
+  { name:"Nightmare", enemySpeed:1.02, enemyBonus:2, timeBonus:-15 }
+];
+let difficulty = 1;
+let level = 1, score = 0, lives = 3, combo = 1, comboTimer = 0;
+let playing = true, over = false, soundOn = true, seed = 0;
+let maze = [], cols = 0, rows = 0, tile = 40;
+let player, enemies = [], gems = [], orbs = [], particles = [], trail = [];
+let keyItem = null, portal = null, hasKey = false, gemsTaken = 0;
+let timeLeft = 95, timeTotal = 95, freezeTimer = 0, graceTimer = 0, shake = 0;
+let keysDown = new Set(), touchDir = null, lastTs = 0, elapsed = 0, toastUntil = 0;
+let visited = new Set(), openTotal = 1, steps = 0, lastCell = "1,1";
+let clickPath = [], clickTarget = null, litRoute = [];
+let audioCtx = null;
+
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+let rand = Math.random;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dist2=(x1,y1,x2,y2)=>(x1-x2)*(x1-x2)+(y1-y2)*(y1-y2);
+
+function beep(freq,dur,type,vol){
+  if(!soundOn) return;
+  try{
+    audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type=type||"sine"; o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||.06,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+(dur||.12));
+    o.connect(g).connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+(dur||.12));
+  }catch(e){/* sound is optional */}
+}
+function toast(msg,seconds){
+  ui.toast.textContent=msg; ui.toast.classList.add("show");
+  toastUntil=elapsed+(seconds||2.2);
+}
+function burst(x,y,color,n,speed){
+  for(let i=0;i<(n||16);i++){
+    const a=rand()*Math.PI*2, s=(speed||90)*(0.35+rand());
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.55+rand()*.5,max:1,color,r:2+rand()*3});
+  }
+}
+
+/* ---------- maze generation: recursive backtracker + braiding ---------- */
+function generateMaze(c,r){
+  const grid=Array.from({length:r},()=>Array(c).fill(1));
+  const stack=[[1,1]]; grid[1][1]=0;
+  const dirs=[[2,0],[-2,0],[0,2],[0,-2]];
+  while(stack.length){
+    const [x,y]=stack[stack.length-1];
+    const opts=dirs.filter(([dx,dy])=>{
+      const nx=x+dx,ny=y+dy;
+      return nx>0&&ny>0&&nx<c-1&&ny<r-1&&grid[ny][nx]===1;
+    });
+    if(!opts.length){stack.pop();continue}
+    const [dx,dy]=opts[Math.floor(rand()*opts.length)];
+    grid[y+dy/2][x+dx/2]=0; grid[y+dy][x+dx]=0; stack.push([x+dx,y+dy]);
+  }
+  // Braid: knock out some walls so chases have loops and escape routes.
+  let loops=Math.floor(c*r*0.045);
+  while(loops>0){
+    const x=1+Math.floor(rand()*(c-2)), y=1+Math.floor(rand()*(r-2));
+    if(grid[y][x]===1 && ((grid[y][x-1]===0&&grid[y][x+1]===0)||(grid[y-1][x]===0&&grid[y+1][x]===0))){
+      grid[y][x]=0; loops--;
+    } else loops--;
+  }
+  return grid;
+}
+function openCells(){
+  const out=[];
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)if(maze[y][x]===0)out.push({x,y});
+  return out;
+}
+function bfsField(sx,sy){
+  const field=Array.from({length:rows},()=>Array(cols).fill(-1));
+  const q=[[sx,sy]]; field[sy][sx]=0;
+  for(let i=0;i<q.length;i++){
+    const [x,y]=q[i];
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx,ny=y+dy;
+      if(nx<0||ny<0||nx>=cols||ny>=rows||maze[ny][nx]===1||field[ny][nx]!==-1)continue;
+      field[ny][nx]=field[y][x]+1; q.push([nx,ny]);
+    }
+  }
+  return field;
+}
+function bfsPath(sx,sy,tx,ty){
+  if(maze[ty][tx]===1) return [];
+  const field=bfsField(tx,ty);
+  if(field[sy][sx]<0) return [];
+  const path=[{x:sx,y:sy}]; let x=sx,y=sy;
+  while(x!==tx||y!==ty){
+    let moved=false;
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx=x+dx,ny=y+dy;
+      if(nx<0||ny<0||nx>=cols||ny>=rows) continue;
+      if(field[ny][nx]===field[y][x]-1){x=nx;y=ny;path.push({x,y});moved=true;break;}
+    }
+    if(!moved) return [];
+  }
+  return path;
+}
+function markExplored(){
+  const cx=clamp(Math.floor(player.x/tile),0,cols-1), cy=clamp(Math.floor(player.y/tile),0,rows-1);
+  const here=cx+","+cy;
+  if(here!==lastCell){steps++;lastCell=here;}
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const x=cx+dx,y=cy+dy;
+    if(x>=0&&y>=0&&x<cols&&y<rows&&maze[y][x]===0) visited.add(x+","+y);
+  }
+}
+function pickFar(cells,field,minD,used){
+  const pool=cells.filter(c=>field[c.y][c.x]>=minD&&!used.has(c.x+","+c.y));
+  const src=pool.length?pool:cells.filter(c=>!used.has(c.x+","+c.y));
+  const c=src[Math.floor(rand()*src.length)];
+  used.add(c.x+","+c.y); return c;
+}
+
+function startLevel(keepScore){
+  seed=(Math.random()*1e9)|0; rand=mulberry32(seed);
+  const size=Math.min(15+(level-1)*2,27);
+  cols=size; rows=size; tile=canvas.width/cols;
+  maze=generateMaze(cols,rows);
+  const cells=openCells(), field=bfsField(1,1), used=new Set(["1,1"]);
+  // Portal: the farthest reachable cell from spawn.
+  let far=cells[0];
+  for(const c of cells) if(field[c.y][c.x]>field[far.y][far.x]) far=c;
+  portal={x:far.x,y:far.y}; used.add(far.x+","+far.y);
+  keyItem=pickFar(cells,field,Math.floor(size*.75),used);
+  const gemCount=Math.min(8+level,16); gems=[];
+  for(let i=0;i<gemCount;i++){const c=pickFar(cells,field,4,used);gems.push({x:c.x,y:c.y,taken:false,phase:rand()*6.28});}
+  orbs=[];
+  for(let i=0;i<2;i++){const c=pickFar(cells,field,6,used);orbs.push({x:c.x,y:c.y,taken:false,phase:rand()*6.28});}
+  player={x:1.5*tile,y:1.5*tile,r:tile*.30,dirX:1,dirY:0,invuln:0,dashCd:0};
+  enemies=[];
+  const nEnemies=clamp(2+Math.floor(level/1.5)+DIFFS[difficulty].enemyBonus,2,8);
+  for(let i=0;i<nEnemies;i++){
+    const c=pickFar(cells,field,Math.floor(size*.65),used);
+    enemies.push({x:(c.x+.5)*tile,y:(c.y+.5)*tile,tx:c.x,ty:c.y,r:tile*.31,
+      speed:tile*DIFFS[difficulty].enemySpeed*(0.92+rand()*0.22),repath:rand()*.3,phase:rand()*6.28,
+      hunter:i%3!==2}); // every third warden patrols instead of hunting
+  }
+  if(!keepScore){score=0;lives=3;}
+  visited=new Set(); openTotal=cells.length; steps=0; lastCell="1,1";
+  clickPath=[]; clickTarget=null;
+  litRoute=bfsPath(keyItem.x,keyItem.y,portal.x,portal.y);
+  markExplored();
+  hasKey=false; gemsTaken=0; combo=1; comboTimer=0; freezeTimer=0;
+  graceTimer=2.0; particles=[]; trail=[]; over=false; playing=true;
+  timeTotal=timeLeft=Math.max(55,95+(level-1)*7+DIFFS[difficulty].timeBonus);
+  ui.pill.textContent=level;
+  ui.seed.textContent="Seed · "+seed.toString(36).toUpperCase()+" · "+DIFFS[difficulty].name;
+  ui.pause.textContent="Pause";
+  toast("Level "+level+" — find the brass key!",2.4);
+  syncHud();
+}
+
+/* ---------- movement & collision ---------- */
+function solidAt(px,py){
+  const gx=Math.floor(px/tile), gy=Math.floor(py/tile);
+  if(gx<0||gy<0||gx>=cols||gy>=rows) return true;
+  return maze[gy][gx]===1;
+}
+function moveActor(a,dx,dy){
+  const r=a.r*.82;
+  if(!solidAt(a.x+dx+Math.sign(dx)*r,a.y-r)&&!solidAt(a.x+dx+Math.sign(dx)*r,a.y+r)) a.x+=dx;
+  if(!solidAt(a.x-r,a.y+dy+Math.sign(dy)*r)&&!solidAt(a.x+r,a.y+dy+Math.sign(dy)*r)) a.y+=dy;
+}
+function cellCenter(c){return (c+.5)*tile}
+
+function update(dt){
+  elapsed+=dt;
+  if(elapsed>toastUntil) ui.toast.classList.remove("show");
+  particles=particles.filter(p=>{p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.92;p.vy*=.92;return p.life>0});
+  if(!playing||over) return;
+
+  timeLeft-=dt; graceTimer=Math.max(0,graceTimer-dt);
+  freezeTimer=Math.max(0,freezeTimer-dt);
+  player.invuln=Math.max(0,player.invuln-dt);
+  player.dashCd=Math.max(0,player.dashCd-dt);
+  if(comboTimer>0){comboTimer-=dt; if(comboTimer<=0) combo=1;}
+  if(timeLeft<=0){timeLeft=0; loseLife("Time's up!"); syncHud(); return;}
+
+  // Input vector (keyboard or touch pad).
+  let ix=0,iy=0;
+  if(keysDown.has("arrowleft")||keysDown.has("a")||touchDir==="left")ix-=1;
+  if(keysDown.has("arrowright")||keysDown.has("d")||touchDir==="right")ix+=1;
+  if(keysDown.has("arrowup")||keysDown.has("w")||touchDir==="up")iy-=1;
+  if(keysDown.has("arrowdown")||keysDown.has("s")||touchDir==="down")iy+=1;
+  if(ix||iy){clickPath=[];clickTarget=null;}
+  else if(clickPath.length){
+    const wp=clickPath[0], wx=cellCenter(wp.x), wy=cellCenter(wp.y);
+    const dx=wx-player.x, dy=wy-player.y, d=Math.hypot(dx,dy);
+    if(d<tile*.16){clickPath.shift(); if(!clickPath.length) clickTarget=null;}
+    else {ix=dx/d; iy=dy/d;}
+  }
+  const len=Math.hypot(ix,iy)||1;
+  const dashing=(keysDown.has("shift"))&&player.dashCd<=0&&(ix||iy);
+  const speed=tile*(dashing?6.4:4.35);
+  if(dashing)player.dashCd=.55;
+  if(ix||iy){player.dirX=ix/len;player.dirY=iy/len;}
+  moveActor(player,ix/len*speed*dt,iy/len*speed*dt);
+  markExplored();
+  trail.push({x:player.x,y:player.y,life:.32});
+  trail=trail.filter(t=>(t.life-=dt)>0);
+
+  // Pickups.
+  for(const g of gems){
+    if(!g.taken&&dist2(player.x,player.y,cellCenter(g.x),cellCenter(g.y))<(tile*.52)**2){
+      g.taken=true; gemsTaken++; combo=clamp(combo+ (comboTimer>0?1:0),1,9); comboTimer=4;
+      const pts=100*combo; score+=pts;
+      burst(cellCenter(g.x),cellCenter(g.y),"#ffd34d",18,120);
+      toast("Relic gem +"+pts+(combo>1?" · combo ×"+combo:""),1.1); beep(760+combo*60,.12,"triangle",.07);
+    }
+  }
+  for(const o of orbs){
+    if(!o.taken&&dist2(player.x,player.y,cellCenter(o.x),cellCenter(o.y))<(tile*.55)**2){
+      o.taken=true; freezeTimer=4; score+=150;
+      burst(cellCenter(o.x),cellCenter(o.y),"#39c6ff",26,150);
+      toast("Wardens frozen — run!",1.8); beep(420,.3,"sine",.08); setTimeout(()=>beep(840,.25,"sine",.06),90);
+    }
+  }
+  if(keyItem&&!hasKey&&dist2(player.x,player.y,cellCenter(keyItem.x),cellCenter(keyItem.y))<(tile*.58)**2){
+    hasKey=true; score+=300;
+    burst(cellCenter(keyItem.x),cellCenter(keyItem.y),"#ffb02e",30,160);
+    toast("Brass key taken — portal unlocked!",2.2); beep(980,.16,"triangle",.08);
+  }
+  if(portal&&dist2(player.x,player.y,cellCenter(portal.x),cellCenter(portal.y))<(tile*.5)**2){
+    if(hasKey){winLevel();return}
+    if(elapsed>toastUntil){toast("Locked — you need the brass key ⚿",1.4);beep(190,.15,"square",.05);}
+  }
+
+  // Wardens: hunters follow the BFS gradient toward the player;
+  // patrollers wander to random far cells. Frozen wardens stop dead.
+  const pgx=clamp(Math.floor(player.x/tile),0,cols-1), pgy=clamp(Math.floor(player.y/tile),0,rows-1);
+  const field=bfsField(pgx,pgy);
+  for(const e of enemies){
+    if(freezeTimer<=0&&graceTimer<=0){
+      e.repath-=dt;
+      const ecx=Math.floor(e.x/tile), ecy=Math.floor(e.y/tile);
+      const atCenter=dist2(e.x,e.y,cellCenter(ecx),cellCenter(ecy))<(tile*.14)**2;
+      if(atCenter||e.repath<=0){
+        e.repath=.28;
+        let best=null,bestVal=e.hunter?1e9:-1;
+        for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+          const nx=ecx+dx,ny=ecy+dy;
+          if(nx<0||ny<0||nx>=cols||ny>=rows||maze[ny][nx]===1)continue;
+          const v=field[ny][nx]; if(v<0)continue;
+          if(e.hunter ? v<bestVal : v>bestVal){bestVal=v;best={x:nx,y:ny};}
+        }
+        if(best){e.tx=best.x;e.ty=best.y;}
+      }
+      const tx=cellCenter(e.tx),ty=cellCenter(e.ty);
+      const dx=tx-e.x,dy=ty-e.y,d=Math.hypot(dx,dy);
+      if(d>1){const step=Math.min(d,e.speed*dt);e.x+=dx/d*step;e.y+=dy/d*step;}
+    }
+    if(player.invuln<=0&&graceTimer<=0&&dist2(player.x,player.y,e.x,e.y)<(player.r+e.r)**2*.72){
+      loseLife("Caught by a warden!"); return;
+    }
+  }
+  syncHud();
+}
+function loseLife(why){
+  lives--; shake=14; beep(140,.35,"sawtooth",.09);
+  burst(player.x,player.y,"#ff4d6d",34,190);
+  if(lives<=0){
+    over=true; playing=false;
+    toast("Game over — score "+score.toLocaleString(),5);
+    ui.pause.textContent="Play again";
+  }else{
+    toast(why+" "+lives+(lives===1?" life":" lives")+" left",2.4);
+    player.x=1.5*tile; player.y=1.5*tile; player.invuln=2.5; graceTimer=1.6;
+    lastCell="1,1"; clickPath=[]; clickTarget=null; markExplored();
+    timeLeft=Math.max(timeLeft,Math.min(45,timeTotal*.45));
+  }
+  syncHud();
+}
+function winLevel(){
+  const timeBonus=Math.ceil(timeLeft)*15, gemBonus=gemsTaken===gems.length?750:0;
+  score+=500+timeBonus+gemBonus;
+  burst(cellCenter(portal.x),cellCenter(portal.y),"#ff4d8d",46,220);
+  beep(660,.16,"triangle",.08); setTimeout(()=>beep(880,.16,"triangle",.08),130);
+  setTimeout(()=>beep(1320,.28,"triangle",.08),260);
+  toast("Escaped! +"+(500+timeBonus+gemBonus).toLocaleString()+(gemBonus?" · all gems!":""),2.6);
+  level++; if(level%3===1&&lives<5)lives++;
+  const keepToast=ui.toast.textContent;
+  startLevel(true); toast(keepToast,2.6);
+}
+
+/* ---------- rendering ---------- */
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function draw(){
+  const W=canvas.width,H=canvas.height;
+  ctx.save();
+  if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.86;if(shake<.4)shake=0;}
+  const bg=ctx.createRadialGradient(W*.5,H*.42,80,W*.5,H*.5,W*.75);
+  bg.addColorStop(0,"#0b1e42");bg.addColorStop(.62,"#071631");bg.addColorStop(1,"#040d22");
+  ctx.fillStyle=bg;ctx.fillRect(-20,-20,W+40,H+40);
+
+  // Floor sparkle grid.
+  ctx.fillStyle="rgba(120,200,255,.10)";
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)
+    if(maze[y][x]===0&&((x*31+y*17)%7===0)){ctx.beginPath();ctx.arc(cellCenter(x),cellCenter(y),1.7,0,6.29);ctx.fill();}
+
+  // Walls: deep blocks with a neon top edge facing open floor.
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    if(maze[y][x]!==1)continue;
+    const px=x*tile,py=y*tile,inset=Math.max(1.5,tile*.045);
+    const g=ctx.createLinearGradient(px,py,px,py+tile);
+    g.addColorStop(0,"#1d3a73");g.addColorStop(.55,"#122a5c");g.addColorStop(1,"#0a1c42");
+    ctx.fillStyle=g;roundRect(px+inset,py+inset,tile-inset*2,tile-inset*2,tile*.16);ctx.fill();
+    ctx.strokeStyle="rgba(94,234,212,.20)";ctx.lineWidth=1.2;ctx.stroke();
+    const openBelow=y+1<rows&&maze[y+1][x]===0, openAbove=y>0&&maze[y-1][x]===0;
+    if(openBelow||openAbove){
+      ctx.save();ctx.shadowColor="rgba(34,230,200,.85)";ctx.shadowBlur=9;
+      ctx.strokeStyle="rgba(64,245,214,.78)";ctx.lineWidth=Math.max(2,tile*.055);ctx.lineCap="round";
+      ctx.beginPath();
+      const ey=openBelow?py+tile-inset*1.4:py+inset*1.4;
+      ctx.moveTo(px+tile*.16,ey);ctx.lineTo(px+tile*.84,ey);ctx.stroke();ctx.restore();
+    }
+  }
+
+  // Lit route: brass key -> escape portal, glowing gold once you hold the key.
+  if(litRoute.length>1){
+    ctx.save();
+    ctx.strokeStyle=hasKey?"rgba(255,211,77,.95)":"rgba(255,176,46,.55)";
+    ctx.lineWidth=Math.max(3,tile*.11); ctx.lineCap="round"; ctx.lineJoin="round";
+    ctx.setLineDash([tile*.28,tile*.20]); ctx.lineDashOffset=-elapsed*tile*1.6;
+    ctx.shadowColor="#ffb02e"; ctx.shadowBlur=hasKey?18:9;
+    ctx.beginPath();
+    litRoute.forEach((c,i)=>{const x=cellCenter(c.x),y=cellCenter(c.y); i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+    ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle=hasKey?"#ffe9a8":"rgba(255,233,168,.75)";
+    for(let i=1;i<litRoute.length;i+=2){
+      ctx.beginPath();ctx.arc(cellCenter(litRoute[i].x),cellCenter(litRoute[i].y),tile*.075,0,6.29);ctx.fill();
+    }
+    ctx.restore();
+  }
+  // Click-to-move path + target marker.
+  if(clickPath.length){
+    ctx.save();ctx.strokeStyle="rgba(143,247,228,.85)";ctx.lineWidth=3;ctx.setLineDash([7,7]);
+    ctx.shadowColor="#22e6c8";ctx.shadowBlur=10;ctx.beginPath();
+    ctx.moveTo(player.x,player.y);
+    clickPath.forEach(c=>ctx.lineTo(cellCenter(c.x),cellCenter(c.y)));
+    ctx.stroke();ctx.restore();
+  }
+  if(clickTarget){
+    const cx=cellCenter(clickTarget.x),cy=cellCenter(clickTarget.y);
+    ctx.save();ctx.strokeStyle="#8ff7e4";ctx.lineWidth=3;ctx.shadowColor="#22e6c8";ctx.shadowBlur=14;
+    ctx.beginPath();ctx.arc(cx,cy,tile*(.30+Math.sin(elapsed*6)*.045),0,6.29);ctx.stroke();
+    ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(cx,cy,3.5,0,6.29);ctx.fill();ctx.restore();
+  }
+
+  // Portal.
+  if(portal){
+    const cx=cellCenter(portal.x),cy=cellCenter(portal.y),pulse=1+Math.sin(elapsed*4)*.09;
+    ctx.save();ctx.translate(cx,cy);
+    ctx.shadowColor=hasKey?"#ff4d8d":"rgba(255,77,141,.35)";ctx.shadowBlur=hasKey?30:12;
+    for(let i=0;i<3;i++){
+      ctx.beginPath();
+      ctx.strokeStyle=hasKey?["#ff4d8d","#ff8fb8","#ffd34d"][i]:"rgba(255,120,170,.45)";
+      ctx.lineWidth=tile*.075;
+      ctx.arc(0,0,tile*(.34-i*.085)*pulse,elapsed*(1.6+i*.7),elapsed*(1.6+i*.7)+4.4);ctx.stroke();
+    }
+    ctx.shadowBlur=0;ctx.fillStyle=hasKey?"#fff0f6":"rgba(255,214,231,.75)";
+    ctx.font="700 "+Math.round(tile*.42)+"px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(hasKey?"◉":"⚿",0,1);ctx.restore();
+  }
+  // Gems.
+  for(const g of gems){
+    if(g.taken)continue;
+    const cx=cellCenter(g.x),cy=cellCenter(g.y)+Math.sin(elapsed*3+g.phase)*tile*.05,s=tile*.21;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(Math.sin(elapsed*2.2+g.phase)*.35);
+    ctx.shadowColor="#ffd34d";ctx.shadowBlur=16;
+    ctx.fillStyle="#ffd34d";ctx.beginPath();
+    ctx.moveTo(0,-s);ctx.lineTo(s*.72,0);ctx.lineTo(0,s);ctx.lineTo(-s*.72,0);ctx.closePath();ctx.fill();
+    ctx.shadowBlur=0;ctx.fillStyle="rgba(255,255,255,.9)";
+    ctx.beginPath();ctx.moveTo(0,-s);ctx.lineTo(s*.34,-s*.1);ctx.lineTo(-s*.34,-s*.1);ctx.closePath();ctx.fill();
+    ctx.restore();
+  }
+  // Frost orbs.
+  for(const o of orbs){
+    if(o.taken)continue;
+    const cx=cellCenter(o.x),cy=cellCenter(o.y),r=tile*(.24+Math.sin(elapsed*3.4+o.phase)*.025);
+    ctx.save();ctx.shadowColor="#39c6ff";ctx.shadowBlur=20;
+    ctx.strokeStyle="#7fdcff";ctx.lineWidth=tile*.06;
+    ctx.beginPath();ctx.arc(cx,cy,r,0,6.29);ctx.stroke();
+    ctx.fillStyle="rgba(57,198,255,.30)";ctx.fill();
+    ctx.shadowBlur=0;ctx.fillStyle="#e8f8ff";ctx.font="700 "+Math.round(tile*.34)+"px system-ui";
+    ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("✦",cx,cy+1);ctx.restore();
+  }
+  // Brass key.
+  if(keyItem&&!hasKey){
+    const cx=cellCenter(keyItem.x),cy=cellCenter(keyItem.y)+Math.sin(elapsed*3.2)*tile*.05;
+    ctx.save();ctx.translate(cx,cy);ctx.rotate(-.5+Math.sin(elapsed*2)*.12);
+    ctx.shadowColor="#ffb02e";ctx.shadowBlur=22;ctx.strokeStyle="#ffb02e";
+    ctx.lineWidth=tile*.085;ctx.lineCap="round";
+    ctx.beginPath();ctx.arc(-tile*.13,0,tile*.15,0,6.29);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(tile*.02,0);ctx.lineTo(tile*.34,0);
+    ctx.moveTo(tile*.24,0);ctx.lineTo(tile*.24,tile*.15);
+    ctx.moveTo(tile*.34,0);ctx.lineTo(tile*.34,tile*.19);ctx.stroke();ctx.restore();
+  }
+  // Player trail + body.
+  for(const t of trail){
+    ctx.fillStyle="rgba(34,230,200,"+(t.life*.55)+")";
+    ctx.beginPath();ctx.arc(t.x,t.y,player.r*(.35+t.life),0,6.29);ctx.fill();
+  }
+  if(!(player.invuln>0&&Math.floor(elapsed*12)%2===0)){
+    ctx.save();ctx.translate(player.x,player.y);
+    ctx.shadowColor="#22e6c8";ctx.shadowBlur=26;
+    const pg=ctx.createRadialGradient(-player.r*.35,-player.r*.4,2,0,0,player.r*1.25);
+    pg.addColorStop(0,"#ffffff");pg.addColorStop(.45,"#8ff7e4");pg.addColorStop(1,"#0fbfa5");
+    ctx.fillStyle=pg;ctx.beginPath();ctx.arc(0,0,player.r,0,6.29);ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.fillStyle="#04231f";
+    ctx.beginPath();ctx.arc(player.dirX*player.r*.38,player.dirY*player.r*.38,player.r*.20,0,6.29);ctx.fill();
+    ctx.strokeStyle="rgba(4,35,31,.75)";ctx.lineWidth=2.4;ctx.lineCap="round";
+    ctx.beginPath();ctx.arc(0,player.r*.10,player.r*.52,.25,Math.PI-.25);ctx.stroke();
+    ctx.restore();
+  }
+  // Wardens.
+  for(const e of enemies){
+    // Hunt-radius ring: hunters threaten everything inside the dashed circle.
+    if(e.hunter){
+      const near=dist2(player.x,player.y,e.x,e.y)<(tile*2.3)**2;
+      ctx.save();
+      ctx.strokeStyle=freezeTimer>0?"rgba(127,220,255,.55)":(near?"rgba(255,45,85,.95)":"rgba(255,77,109,.48)");
+      ctx.lineWidth=near?3.2:2.2; ctx.setLineDash([9,8]); ctx.lineDashOffset=elapsed*26;
+      ctx.shadowColor="#ff4d6d"; ctx.shadowBlur=near?16:6;
+      ctx.beginPath();ctx.arc(e.x,e.y,tile*2.3,0,6.29);ctx.stroke();
+      ctx.setLineDash([]);ctx.fillStyle=near?"rgba(255,45,85,.10)":"rgba(255,77,109,.045)";
+      ctx.beginPath();ctx.arc(e.x,e.y,tile*2.3,0,6.29);ctx.fill();ctx.restore();
+    }
+    ctx.save();ctx.translate(e.x,e.y);
+    const frozen=freezeTimer>0, bob=Math.sin(elapsed*6+e.phase)*tile*.03;
+    ctx.translate(0,bob);
+    ctx.shadowColor=frozen?"#39c6ff":"#ff4d6d";ctx.shadowBlur=20;
+    ctx.fillStyle=frozen?"#9fdcff":(e.hunter?"#ff4d6d":"#ff8a3d");
+    ctx.beginPath();
+    const spikes=8;
+    for(let i=0;i<spikes*2;i++){
+      const a=i/(spikes*2)*Math.PI*2+elapsed*(frozen?0:1.4), rr=i%2?e.r*.72:e.r*1.12;
+      const px=Math.cos(a)*rr,py=Math.sin(a)*rr;
+      i?ctx.lineTo(px,py):ctx.moveTo(px,py);
+    }
+    ctx.closePath();ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle="#2b0714";
+    ctx.beginPath();ctx.arc(-e.r*.30,-e.r*.12,e.r*.15,0,6.29);ctx.arc(e.r*.30,-e.r*.12,e.r*.15,0,6.29);ctx.fill();
+    ctx.strokeStyle="#2b0714";ctx.lineWidth=2.6;ctx.lineCap="round";
+    ctx.beginPath();
+    ctx.moveTo(-e.r*.48,-e.r*.42);ctx.lineTo(-e.r*.14,-e.r*.28);
+    ctx.moveTo(e.r*.48,-e.r*.42);ctx.lineTo(e.r*.14,-e.r*.28);ctx.stroke();
+    ctx.beginPath();ctx.arc(0,e.r*.48,e.r*.34,Math.PI*1.15,Math.PI*1.85);ctx.stroke();
+    ctx.restore();
+  }
+  // Particles.
+  for(const p of particles){
+    ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.29);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  // Freeze tint + vignette.
+  if(freezeTimer>0){ctx.fillStyle="rgba(57,198,255,.07)";ctx.fillRect(0,0,W,H);}
+  const vg=ctx.createRadialGradient(W/2,H/2,W*.36,W/2,H/2,W*.74);
+  vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.34)");
+  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  if(!playing&&!over){
+    ctx.fillStyle="rgba(3,9,24,.52)";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#fff";ctx.font="800 54px system-ui";ctx.textAlign="center";
+    ctx.fillText("PAUSED",W/2,H/2-8);
+    ctx.font="500 21px system-ui";ctx.fillStyle="#b9d6f2";
+    ctx.fillText("Press P or the Pause button to keep running",W/2,H/2+34);
+  }
+  if(over){
+    ctx.fillStyle="rgba(3,9,24,.58)";ctx.fillRect(0,0,W,H);
+    ctx.fillStyle="#fff";ctx.font="800 58px system-ui";ctx.textAlign="center";
+    ctx.fillText("GAME OVER",W/2,H/2-26);
+    ctx.font="600 25px system-ui";ctx.fillStyle="#ffd34d";
+    ctx.fillText("Score "+score.toLocaleString()+" · reached level "+level,W/2,H/2+18);
+    ctx.font="500 20px system-ui";ctx.fillStyle="#b9d6f2";
+    ctx.fillText("Press Play again for a fresh labyrinth",W/2,H/2+54);
+  }
+  ctx.restore();
+}
+function drawMinimap(){
+  const S=mini.width, cell=S/cols;
+  miniCtx.fillStyle="#081631"; miniCtx.fillRect(0,0,S,S);
+  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+    if(maze[y][x]===1){miniCtx.fillStyle="#1d3a73";}
+    else if(visited.has(x+","+y)){miniCtx.fillStyle="#17c9ae";}
+    else{miniCtx.fillStyle="rgba(120,200,255,.16)";}
+    miniCtx.fillRect(x*cell+0.6,y*cell+0.6,cell-1.2,cell-1.2);
+  }
+  miniCtx.strokeStyle="rgba(255,211,77,.9)";miniCtx.lineWidth=3;miniCtx.beginPath();
+  litRoute.forEach((c,i)=>{const x=(c.x+.5)*cell,y=(c.y+.5)*cell;i?miniCtx.lineTo(x,y):miniCtx.moveTo(x,y);});
+  miniCtx.stroke();
+  const dot=(x,y,r,color)=>{miniCtx.fillStyle=color;miniCtx.beginPath();miniCtx.arc(x,y,r,0,6.29);miniCtx.fill();};
+  if(keyItem&&!hasKey)dot((keyItem.x+.5)*cell,(keyItem.y+.5)*cell,cell*.34,"#ffb02e");
+  if(portal)dot((portal.x+.5)*cell,(portal.y+.5)*cell,cell*.36,"#ff4d8d");
+  for(const e of enemies)dot(e.x/tile*cell,e.y/tile*cell,cell*.28,freezeTimer>0?"#7fdcff":"#ff4d6d");
+  dot(player.x/tile*cell,player.y/tile*cell,cell*.40,"#ffffff");
+  miniCtx.strokeStyle="#22e6c8";miniCtx.lineWidth=3;
+  miniCtx.beginPath();miniCtx.arc(player.x/tile*cell,player.y/tile*cell,cell*.55,0,6.29);miniCtx.stroke();
+}
+function syncHud(){
+  ui.score.textContent=score.toLocaleString();
+  const t=Math.max(0,Math.ceil(timeLeft));
+  ui.time.textContent=Math.floor(t/60)+":"+String(t%60).padStart(2,"0");
+  ui.time.style.color=t<=15?"#ff4d6d":"";
+  ui.gems.textContent=gemsTaken+" / "+gems.length;
+  ui.lives.textContent="♥".repeat(Math.max(0,lives))||"—";
+  ui.key.textContent=hasKey?"Held ⚿":"Find it";
+  ui.key.style.color=hasKey?"#ffb02e":"";
+  ui.combo.textContent="×"+combo;
+  const pct=Math.min(100,Math.round(visited.size/openTotal*100));
+  ui.steps.textContent=steps;
+  ui.explored.textContent=pct+"%";
+  ui.mapPct.textContent=pct+"%";
+  ui.bar.style.width=clamp(timeLeft/timeTotal*100,0,100)+"%";
+}
+function frame(ts){
+  const dt=Math.min(.05,(ts-lastTs)/1000||0); lastTs=ts;
+  update(dt); draw(); drawMinimap();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- controls ---------- */
+addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+  if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
+  if(k==="p")togglePause();
+  else if(k==="r"){startLevel(true);}
+  else keysDown.add(k===" "?"shift":k);
+});
+addEventListener("keyup",e=>keysDown.delete(e.key.toLowerCase()===" "?"shift":e.key.toLowerCase()));
+function togglePause(){
+  if(over){level=1;startLevel(false);return}
+  playing=!playing; ui.pause.textContent=playing?"Pause":"Resume";
+}
+ui.pause.addEventListener("click",togglePause);
+$("restartBtn").addEventListener("click",()=>startLevel(true));
+$("newBtn").addEventListener("click",()=>{level=1;startLevel(false);});
+$("soundBtn").addEventListener("click",e=>{soundOn=!soundOn;e.target.textContent="Sound: "+(soundOn?"on":"off");if(soundOn)beep(880,.1,"triangle",.06);});
+$("dashBtn").addEventListener("click",()=>toast("Hold Shift while moving to dash",1.8));
+document.querySelectorAll("[data-diff]").forEach(btn=>btn.addEventListener("click",()=>{
+  difficulty=Number(btn.dataset.diff);
+  document.querySelectorAll("[data-diff]").forEach(b=>b.classList.toggle("on",b===btn));
+  level=1;startLevel(false);
+}));
+document.querySelectorAll("[data-dir]").forEach(btn=>{
+  const dir=btn.dataset.dir;
+  const on=e=>{e.preventDefault();touchDir=dir;};
+  const off=()=>{if(touchDir===dir)touchDir=null;};
+  btn.addEventListener("pointerdown",on);btn.addEventListener("pointerup",off);
+  btn.addEventListener("pointerleave",off);btn.addEventListener("pointercancel",off);
+});
+canvas.addEventListener("pointerdown",e=>{
+  if(!playing||over){togglePause();return;}
+  const rect=canvas.getBoundingClientRect();
+  const gx=clamp(Math.floor((e.clientX-rect.left)/rect.width*cols),0,cols-1);
+  const gy=clamp(Math.floor((e.clientY-rect.top)/rect.height*rows),0,rows-1);
+  if(maze[gy][gx]===1){toast("That is a wall — click a corridor",1.2);return;}
+  const sx=clamp(Math.floor(player.x/tile),0,cols-1), sy=clamp(Math.floor(player.y/tile),0,rows-1);
+  const path=bfsPath(sx,sy,gx,gy);
+  if(path.length>1){
+    clickPath=path.slice(1); clickTarget={x:gx,y:gy};
+    toast("Running there — "+clickPath.length+" steps (any key cancels)",1.4);
+    beep(660,.08,"triangle",.05);
+  }
+});
+
+startLevel(false);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"description":"A playable neon maze chase: relic gems, a brass key, hunting wardens and an escape portal.","license":"MIT","main":"main.ts","name":"neon-relic-labyrinth","private":true,"scripts":{"start":"node main.ts"},"type":"module","version":"1.0.0"}
